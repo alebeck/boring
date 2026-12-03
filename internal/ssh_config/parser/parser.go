@@ -19,7 +19,7 @@ const maxIncludeDepth = 5
 // which usually indicates an Include loop
 var errDepthExceeded = errors.New("too many nested Include directives")
 
-var allowedMatchKeywords = []string{"host", "originalhost", "user", "localuser"}
+var allowedMatchKeywords = []string{"host", "originalhost", "user", "localuser", "tagged"}
 
 type sshParser struct {
 	flow   chan token
@@ -126,19 +126,19 @@ func (p *sshParser) addNode(n any) {
 func (p *sshParser) parseMatch(val *token) *block {
 	b := &block{}
 	criteria := matchCriteria{}
-	args := strings.FieldsFunc(strings.ToLower(val.val), isSpace)
+	args := strings.FieldsFunc(val.val, isSpace)
 	if len(args) == 0 {
 		p.raiseErrorf(val, "no criteria found after Match")
 	}
 	for i := 0; i < len(args); i++ {
-		switch k := args[i]; k {
+		switch k := strings.ToLower(args[i]); k {
 		case "canonical":
 			p.raiseErrorf(val, "'canonical' keyword not supported")
 		case "final":
 			b.final = true
 		case "all":
 			alone := len(args) == 1
-			afterFinal := len(args) == 2 && i == 1 && args[0] == "final"
+			afterFinal := len(args) == 2 && b.final
 			if !alone && !afterFinal {
 				p.raiseErrorf(val, "'all' keyword must be alone or immediately after 'final'")
 			}
@@ -150,7 +150,12 @@ func (p *sshParser) parseMatch(val *token) *block {
 			if i >= len(args) {
 				p.raiseErrorf(val, "no value found after Match keyword %q", k)
 			}
-			criteria[k] = newPattern(args[i])
+			v := args[i]
+			if k == "host" || k == "originalhost" {
+				// Like ssh(1), host names are matched in lowercase
+				v = strings.ToLower(v)
+			}
+			criteria[k] = newPattern(v)
 		}
 	}
 	b.matcher = criteria

@@ -57,6 +57,11 @@ func TestGet(t *testing.T) {
 		{"match-local-user", "testhost", "", "Port", "1111"},
 		{"match-hostname", "testhost", "", "Port", "1111"},
 		{"match-hostname", "template", "", "Port", "2222"},
+		{"match-tagged", "tagged", "", "Port", "1111"},
+		{"match-tagged", "tagged-twice", "", "Port", "1111"},
+		{"match-tagged", "tagged-mixed-case", "", "Port", "4444"},
+		{"match-tagged", "untagged", "", "Port", "3333"},
+		{"match-tagged-unset", "untagged", "", "Port", "1111"},
 		{"match-final", "testhost", "", "Port", "4567"},
 		{"match-final", "testhost2", "", "Port", "1234"},
 		{"match-final", "testhost3", "", "Port", "3333"},
@@ -128,6 +133,7 @@ func TestHostPatterns(t *testing.T) {
 		{[]string{"any.test"}, "any1test", false},
 		{[]string{"192.168.0.?"}, "192.168.0.1", true},
 		{[]string{"192.168.0.?"}, "192.168.0.10", false},
+		{[]string{"192.168.0.?"}, "192.168.0.", false},
 		{[]string{"*.com"}, "example.com", true},
 		{[]string{"*.com"}, "sub.example.com", true},
 		{[]string{"*.*.com"}, "example.com", false},
@@ -142,6 +148,45 @@ func TestHostPatterns(t *testing.T) {
 		}
 		if got := h.matches(newMatchContext(tt.alias, "")); got != tt.want {
 			t.Errorf("%q matches %q: got %v, want %v", tt.patterns, tt.alias, got, tt.want)
+		}
+	}
+}
+
+func TestMatchCriteria(t *testing.T) {
+	full := &matchContext{user: "Alice", localUser: "Bob", host: "Example.com", originalHost: "Alias", tag: "Work"}
+	empty := &matchContext{}
+	tests := []struct {
+		ctx      *matchContext
+		criteria string
+		want     bool
+	}{
+		// Users and tags are case-sensitive, host names are not
+		{full, "user Alice", true},
+		{full, "user alice", false},
+		{full, "localuser Bob", true},
+		{full, "localuser bob", false},
+		{full, "tagged Work", true},
+		{full, "tagged work", false},
+		{full, "host example.COM", true},
+		{full, "originalhost aLIAS", true},
+		{full, "Final ALL", true},
+		// A negated pattern never matches on its own
+		{full, "user !Alice", false},
+		{full, "user !other", false},
+		{full, "host !other", false},
+		{empty, "tagged !other", false},
+		// Empty values are matched like any other
+		{empty, "user *", true},
+		{empty, "localuser *", true},
+		{empty, "host *", true},
+		{empty, "tagged *", true},
+		{empty, "tagged ?*", false},
+		{empty, "user alice", false},
+	}
+	for _, tt := range tests {
+		c := parseSSH(lexSSH([]byte("Match "+tt.criteria+"\n")), false, 0)
+		if got := c[1].matches(tt.ctx); got != tt.want {
+			t.Errorf("Match %s: got %v, want %v", tt.criteria, got, tt.want)
 		}
 	}
 }

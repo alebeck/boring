@@ -1,0 +1,22 @@
+Host tagged
+    Tag work
+
+Host tagged-twice
+    Tag work
+    Tag other
+
+Host tagged-mixed-case
+    Tag Work
+
+Match tagged work
+    Port 1111
+
+Match tagged other
+    Port 2222
+
+# Tags are case-sensitive
+Match tagged Work
+    Port 4444
+
+Host *
+    Port 3333
