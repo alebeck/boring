@@ -229,21 +229,22 @@ func (m matchCriteria) matches(ctx *matchContext) bool {
 			if v = ctx.host; v == "" {
 				v = ctx.originalHost
 			}
+			v = strings.ToLower(v)
 		case "user":
 			// Like ssh(1), fall back to the local user if none is set
 			if v = ctx.user; v == "" {
 				v = ctx.localUser
 			}
 		case "originalhost":
-			v = ctx.originalHost
+			v = strings.ToLower(ctx.originalHost)
 		case "localuser":
 			v = ctx.localUser
 		case "tagged":
 			// Set only by a Tag directive, boring has no ssh -P equivalent
 			v = ctx.tag
 		}
-		// An empty value never matches
-		if v == "" || p.not == p.regex.MatchString(v) {
+		// Like ssh(1), a negated pattern never matches on its own
+		if p.not || !p.regex.MatchString(v) {
 			return false
 		}
 	}
@@ -257,7 +258,7 @@ type pattern struct {
 }
 
 // wildcards turns the quoted pattern wildcards into their regex equivalents
-var wildcards = strings.NewReplacer(`\*`, ".*", `\?`, ".?")
+var wildcards = strings.NewReplacer(`\*`, ".*", `\?`, ".")
 
 func newPattern(s string) pattern {
 	expr := wildcards.Replace(regexp.QuoteMeta(strings.TrimPrefix(s, "!")))
