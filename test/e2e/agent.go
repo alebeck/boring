@@ -14,7 +14,9 @@ const (
 	clientCertFile = "../testdata/keys/cert.pub"
 )
 
-func startAgent(sock string) (context.CancelFunc, error) {
+// startAgent starts an agent holding the client key and, like with ssh-add, the
+// key combined with each of the given certificates.
+func startAgent(sock string, certFiles ...string) (context.CancelFunc, error) {
 	// Read and parse the private key
 	keyBytes, err := os.ReadFile(clientKeyFile)
 	if err != nil {
@@ -25,12 +27,7 @@ func startAgent(sock string) (context.CancelFunc, error) {
 		return nil, err
 	}
 
-	cert, err := loadAuthorizedKey(clientCertFile)
-	if err != nil {
-		return nil, err
-	}
-
-	// Create agent and, like ssh-add, add the key with and without certificate
+	// Create agent and add the key
 	kr := agent.NewKeyring()
 	key := agent.AddedKey{
 		PrivateKey: signer,
@@ -39,9 +36,15 @@ func startAgent(sock string) (context.CancelFunc, error) {
 	if err := kr.Add(key); err != nil {
 		return nil, err
 	}
-	key.Certificate = cert.(*ssh.Certificate)
-	if err := kr.Add(key); err != nil {
-		return nil, err
+	for _, f := range certFiles {
+		cert, err := loadAuthorizedKey(f)
+		if err != nil {
+			return nil, err
+		}
+		key.Certificate = cert.(*ssh.Certificate)
+		if err := kr.Add(key); err != nil {
+			return nil, err
+		}
 	}
 
 	// Listen on the socket and serve the agent.

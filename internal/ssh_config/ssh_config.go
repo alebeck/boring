@@ -320,6 +320,7 @@ func (sc *SSHConfig) makeSigners() ([]ssh.Signer, error) {
 	// 2. Agent keys that match IdentityFiles
 	// 3. Other agent keys (unless IdentitiesOnly)
 	// 4. IdentityFile keys
+	// 5. IdentityFile certs (bound like 1.)
 
 	// Load ID groups
 	fileIDs, agentCfgIDs, agentOtherIDs := sc.loadIDs()
@@ -363,6 +364,13 @@ func (sc *SSHConfig) makeSigners() ([]ssh.Signer, error) {
 	}
 	for _, id := range fileIDs {
 		sigs = append(sigs, id.signer)
+	}
+
+	// IdentityFile certs
+	for _, path := range sc.IdentityFiles {
+		if c, err := loadCert(path); err == nil {
+			bind(c)
+		}
 	}
 
 	if len(sigs) == 0 {
