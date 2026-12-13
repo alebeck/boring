@@ -10,7 +10,8 @@ import (
 )
 
 const (
-	clientKeyFile = "../testdata/keys/client"
+	clientKeyFile  = "../testdata/keys/client"
+	clientCertFile = "../testdata/keys/cert.pub"
 )
 
 func startAgent(sock string) (context.CancelFunc, error) {
@@ -24,12 +25,22 @@ func startAgent(sock string) (context.CancelFunc, error) {
 		return nil, err
 	}
 
-	// Create agent and add the key
+	cert, err := loadAuthorizedKey(clientCertFile)
+	if err != nil {
+		return nil, err
+	}
+
+	// Create agent and, like ssh-add, add the key with and without certificate
 	kr := agent.NewKeyring()
-	if err := kr.Add(agent.AddedKey{
+	key := agent.AddedKey{
 		PrivateKey: signer,
 		Comment:    filepath.Base(clientKeyFile),
-	}); err != nil {
+	}
+	if err := kr.Add(key); err != nil {
+		return nil, err
+	}
+	key.Certificate = cert.(*ssh.Certificate)
+	if err := kr.Add(key); err != nil {
 		return nil, err
 	}
 

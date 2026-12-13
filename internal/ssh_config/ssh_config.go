@@ -271,7 +271,7 @@ type identity struct {
 	path   string // non-empty only for IdentityFiles
 }
 
-func (sc *SSHConfig) loadIDs() (fileIDs, agentCertIDs, agentCfgIDs, agentOtherIDs []identity) {
+func (sc *SSHConfig) loadIDs() (fileIDs, agentCfgIDs, agentOtherIDs []identity) {
 	cfgFP := make(map[string]struct{}, len(sc.IdentityFiles))
 
 	for _, f := range sc.IdentityFiles {
@@ -294,15 +294,6 @@ func (sc *SSHConfig) loadIDs() (fileIDs, agentCertIDs, agentCfgIDs, agentOtherID
 		log.Warningf("Unable to get keys from ssh-agent: %v", err)
 	} else {
 		for _, s := range agSigs {
-			// Agent may return certificate identities (public key is a cert)
-			if c, ok := s.PublicKey().(*ssh.Certificate); ok {
-				fp := keyFP(c.Key)
-				if _, ok := cfgFP[fp]; ok || !sc.IdentitiesOnly {
-					agentCertIDs = append(agentCertIDs, identity{signer: s})
-				}
-				continue
-			}
-
 			id := identity{signer: s}
 			fp := keyFP(s.PublicKey())
 			if _, ok := cfgFP[fp]; ok {
@@ -329,10 +320,9 @@ func (sc *SSHConfig) makeSigners() ([]ssh.Signer, error) {
 	// 2. Agent keys that match IdentityFiles
 	// 3. Other agent keys (unless IdentitiesOnly)
 	// 4. IdentityFile keys
-	// + agent certificate identities (already certified signers)
 
 	// Load ID groups
-	fileIDs, agentCertIDs, agentCfgIDs, agentOtherIDs := sc.loadIDs()
+	fileIDs, agentCfgIDs, agentOtherIDs := sc.loadIDs()
 
 	var sigs []ssh.Signer
 	idsForCert := append([]identity{}, agentCfgIDs...)
@@ -362,11 +352,6 @@ func (sc *SSHConfig) makeSigners() ([]ssh.Signer, error) {
 			}
 			bind(c)
 		}
-	}
-
-	// Try already-certified agent identities (certificate signers)
-	for _, id := range agentCertIDs {
-		sigs = append(sigs, id.signer)
 	}
 
 	// Plain keys as fallback (bucket order)
@@ -449,8 +434,8 @@ func (sc *SSHConfig) ensureUser() {
 // is available locally) and the public-key fingerprint to treat as configured.
 // It tries f as a private key first; if that fails, it tries f itself as a
 // public key (OpenSSH allows `IdentityFile foo.pub` when the private key lives
-// in ssh-agent), then a sibling f+".pub". Certificate public keys are
-// fingerprinted by their underlying key.
+// in ssh-agent), then a sibling f+".pub". Like in ssh(1), a certificate only
+// matches itself, not its underlying key.
 func loadIdentity(f string) (signer ssh.Signer, fp string, ok bool) {
 	if s, err := loadPrivateKey(f); err == nil {
 		return s, keyFP(s.PublicKey()), true
@@ -462,9 +447,6 @@ func loadIdentity(f string) (signer ssh.Signer, fp string, ok bool) {
 		pub, err := loadPublicKey(p)
 		if err != nil {
 			continue
-		}
-		if c, ok := pub.(*ssh.Certificate); ok {
-			return nil, keyFP(c.Key), true
 		}
 		return nil, keyFP(pub), true
 	}
